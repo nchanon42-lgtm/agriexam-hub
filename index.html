@@ -286,6 +286,7 @@
     }
     .toc-title { font-weight: 600; font-size: 14px; line-height: 1.35; margin-bottom: 5px; word-break: break-word; }
     .toc-meta { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+    .toc-group-header { font-family: 'Prompt', sans-serif; font-size: 13px; font-weight: 600; color: var(--primary); background: var(--primary-soft); padding: 6px 10px; border-radius: 7px; margin-top: 6px; display: flex; justify-content: space-between; align-items: center; }
 
     .search-results {
       max-height: 220px;
@@ -1238,12 +1239,15 @@ async function fetchDriveList(showMsg = false) {
     const res = await fetch(`${gasUrl}${sep}action=list`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json = await res.json();
-    const rawList = Array.isArray(json) ? json : (json.files || json.data || json.items || []);
+    const rawList = Array.isArray(json?.books)
+      ? json.books.flatMap(b => (b.files || []).map(f => ({ ...f, bookName: b.bookName || 'หนังสือทั่วไป' })))
+      : (Array.isArray(json) ? json : (json.files || json.data || json.items || []));
     const normalized = rawList.map(f => ({
       id: f.id || f.fileId,
       name: f.name || f.title || 'ไม่มีชื่อไฟล์',
       mimeType: f.mimeType || f.type || '',
-      modifiedTime: f.modifiedTime || f.updatedAt || ''
+      modifiedTime: f.updated || f.modifiedTime || f.updatedAt || '',
+      bookName: f.bookName || 'เอกสารทั่วไป'
     })).filter(f => f.id);
 
     await idbClear('driveIndex');
@@ -1284,22 +1288,32 @@ function renderToc() {
   }
 
   const statusLabels = { unread: ['ยังไม่อ่าน', 'badge-unread'], reading: ['กำลังอ่าน', 'badge-reading'], read: ['อ่านแล้ว', 'badge-read'] };
-  listEl.innerHTML = filtered.map(f => {
-    const meta = getMeta(f.id);
-    const [stText, stClass] = statusLabels[meta.status] || statusLabels.unread;
-    const isCached = !!state.cachedMap[f.id];
-    const hasSum = !!state.summaryMap[f.id];
-    const activeClass = state.currentFileId === f.id ? 'active' : '';
-    return `
-      <div class="toc-item ${activeClass}" onclick="openChapter('${f.id}')">
-        <div class="toc-title">${escapeHtml(f.name)}</div>
-        <div class="toc-meta">
-          <span class="badge ${stClass}">${stText}</span>
-          ${isCached ? '<span class="badge badge-offline">ออฟไลน์</span>' : ''}
-          ${hasSum ? '<span class="badge badge-read">✨ มีสรุป</span>' : ''}
+ const groups = {};
+  filtered.forEach(f => {
+    const k = f.bookName || 'เอกสารทั่วไป';
+    (groups[k] = groups[k] || []).push(f);
+  });
+  listEl.innerHTML = Object.keys(groups).sort((a, b) => a.localeCompare(b, 'th')).map(bookName => {
+    const items = groups[bookName].sort((a, b) => a.name.localeCompare(b.name, 'th', { numeric: true }));
+    const header = `<div class="toc-group-header"><span>📁 ${escapeHtml(bookName)}</span><span>${items.length} ไฟล์</span></div>`;
+    const cards = items.map(f => {
+      const meta = getMeta(f.id);
+      const [stText, stClass] = statusLabels[meta.status] || statusLabels.unread;
+      const isCached = !!state.cachedMap[f.id];
+      const hasSum = !!state.summaryMap[f.id];
+      const activeClass = state.currentFileId === f.id ? 'active' : '';
+      return `
+        <div class="toc-item ${activeClass}" onclick="openChapter('${f.id}')">
+          <div class="toc-title">${escapeHtml(f.name)}</div>
+          <div class="toc-meta">
+            <span class="badge ${stClass}">${stText}</span>
+            ${isCached ? '<span class="badge badge-offline">ออฟไลน์</span>' : ''}
+            ${hasSum ? '<span class="badge badge-read">✨ มีสรุป</span>' : ''}
+          </div>
         </div>
-      </div>
-    `;
+      `;
+    }).join('');
+    return header + cards;
   }).join('');
 }
 
@@ -1361,6 +1375,7 @@ async function openChapter(fileId, forceReload = false) {
         fullText = JSON.stringify(parsed, null, 2);
       }
 
+      if (fullText.trim().startsWith('[PDF_EMBED]:')) fullText = '';
       cached = {
         fileId,
         name: fileInfo.name,
