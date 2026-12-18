@@ -172,6 +172,7 @@
       cursor: pointer;
       transition: all 0.15s;
       white-space: nowrap;
+      text-decoration: none;
     }
     .btn:hover:not(:disabled) { background: #f1f5f9; }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -231,6 +232,17 @@
     .badge-read { background: var(--primary-soft); color: var(--primary); }
     .badge-offline { background: var(--info-soft); color: #0369a1; }
 
+    .status-alert {
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      line-height: 1.5;
+      margin-top: 10px;
+    }
+    .status-alert.ok { background: var(--primary-soft); color: var(--primary); border: 1px solid #bbf7d0; }
+    .status-alert.err { background: var(--danger-soft); color: #991b1b; border: 1px solid #fecaca; }
+    .status-alert.warn { background: var(--accent-soft); color: #92400e; border: 1px solid #fde68a; }
+
     .progress-bar {
       width: 100%;
       height: 10px;
@@ -251,7 +263,7 @@
     /* Reader Layout */
     .reader-layout {
       display: grid;
-      grid-template-columns: 310px minmax(0, 1fr);
+      grid-template-columns: 320px minmax(0, 1fr);
       gap: 16px;
       align-items: start;
     }
@@ -265,12 +277,27 @@
     }
     .toc-list {
       overflow-y: auto;
-      max-height: calc(100vh - 280px);
+      max-height: calc(100vh - 290px);
       display: flex;
       flex-direction: column;
       gap: 6px;
       padding-right: 4px;
     }
+    .toc-group-header {
+      font-family: 'Prompt', sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 6px 10px;
+      border-radius: 7px;
+      margin-top: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .toc-group-header:first-child { margin-top: 0; }
     .toc-item {
       padding: 10px 12px;
       border: 1px solid var(--border);
@@ -286,7 +313,6 @@
     }
     .toc-title { font-weight: 600; font-size: 14px; line-height: 1.35; margin-bottom: 5px; word-break: break-word; }
     .toc-meta { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
-    .toc-group-header { font-family: 'Prompt', sans-serif; font-size: 13px; font-weight: 600; color: var(--primary); background: var(--primary-soft); padding: 6px 10px; border-radius: 7px; margin-top: 6px; display: flex; justify-content: space-between; align-items: center; }
 
     .search-results {
       max-height: 220px;
@@ -562,7 +588,7 @@
     @media (max-width: 1080px) {
       .reader-layout { grid-template-columns: 1fr; }
       .toc-panel { position: static; max-height: none; }
-      .toc-list { max-height: 260px; }
+      .toc-list { max-height: 280px; }
       .reader-panes.split { grid-template-columns: 1fr; }
     }
     @media (max-width: 860px) {
@@ -599,6 +625,7 @@
     </nav>
     <div style="padding-top:12px; border-top:1px solid var(--border); font-size:12px; color:var(--text-muted);">
       <div id="sidebarApiStatus">⚪ ยังไม่ได้ตั้งค่า API</div>
+      <div style="margin-top:4px; font-size:11px; color:#94a3b8;">เวอร์ชัน v2.1 (รองรับโฟลเดอร์ + PDF)</div>
     </div>
   </aside>
 
@@ -695,6 +722,8 @@
                 <option value="read">อ่านแล้ว</option>
               </select>
             </div>
+
+            <div id="tocErrorBox"></div>
 
             <div class="toc-list" id="tocList">
               <div style="color:var(--text-muted); font-size:13.5px; text-align:center; padding:18px 8px;">
@@ -939,7 +968,7 @@
             <div style="margin-bottom:12px;">
               <label class="field-label">Google Apps Script API URL</label>
               <input type="url" id="settingGasUrl" class="input" placeholder="https://script.google.com/macros/s/.../exec" />
-              <div style="font-size:12px; color:var(--text-muted); margin-top:4px;">รองรับ <code>?action=list</code> และ <code>?action=read&fileId=...</code></div>
+              <div style="font-size:12px; color:var(--text-muted); margin-top:4px;">ต้องลงท้ายด้วย <code>/exec</code> และตั้งสิทธิ์ Deploy เป็น "ทุกคน (Anyone)"</div>
             </div>
             <div style="margin-bottom:12px;">
               <label class="field-label">Gemini API Key</label>
@@ -960,6 +989,7 @@
               <button class="btn btn-primary" onclick="saveSettings()">💾 บันทึกการตั้งค่า</button>
               <button class="btn" onclick="testGasConnection()">🔌 ทดสอบเชื่อมต่อ Drive</button>
             </div>
+            <div id="gasTestResult"></div>
           </div>
 
           <div class="card">
@@ -994,7 +1024,7 @@
 
 <script>
 /* =========================================================
-   1. CONSTANTS, KEYS & INDEXEDDB LAYER
+1. CONSTANTS, KEYS & INDEXEDDB LAYER
    ========================================================= */
 const LS_KEYS = {
   GAS_URL: 'agriexam_gas_url',
@@ -1057,7 +1087,7 @@ function idbClear(store) {
 }
 
 /* =========================================================
-   2. GLOBAL STATE & UTILITIES
+2. GLOBAL STATE & UTILITIES
    ========================================================= */
 const state = {
   driveFiles: [],
@@ -1078,7 +1108,7 @@ function showToast(msg) {
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+  window._toastTimer = setTimeout(() => el.classList.remove('show'), 3500);
 }
 
 function escapeHtml(str) {
@@ -1093,33 +1123,27 @@ function renderMarkdownSafe(md) {
   if (!md) return '';
   let text = escapeHtml(md);
 
-  // Highlight special "เสริมจาก AI — ไม่อยู่ในต้นฉบับ" block
   text = text.replace(
     /(?:^|\n)(?:&gt;\s*)?(?:\*\*)?เสริมจาก AI\s*[—–-]\s*ไม่อยู่ในต้นฉบับ(?:\*\*)?:?([\s\S]*?)(?=\n#{1,4}\s|\n\n\*\*|$)/g,
     (_, body) => `\n<div class="ai-supplement-box"><div class="ai-supplement-title">⚠️ เสริมจาก AI — ไม่อยู่ในต้นฉบับ</div><div>${body.trim().replace(/\n/g, '<br>')}</div></div>\n`
   );
 
-  // Headings
   text = text.replace(/^####\s+(.+)$/gm, '<h4>$1</h4>');
   text = text.replace(/^###\s+(.+)$/gm, '<h3>$1</h3>');
   text = text.replace(/^##\s+(.+)$/gm, '<h3>$1</h3>');
   text = text.replace(/^#\s+(.+)$/gm, '<h3>$1</h3>');
 
-  // Bold & Italic & Inline Code
   text = text.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
   text = text.replace(/\*(.+?)\*/g, '<em>$1</em>');
   text = text.replace(/`([^`]+)`/g, '<code style="background:#f1f5f9;padding:1px 5px;border-radius:4px;">$1</code>');
 
-  // Blockquotes
   text = text.replace(/^&gt;\s?(.+)$/gm, '<blockquote>$1</blockquote>');
 
-  // Bullet lists
   text = text.replace(/^(?:[-*•]\s+.+(?:\n|$))+/gm, (match) => {
     const items = match.trim().split('\n').map(l => `<li>${l.replace(/^[-*•]\s+/, '')}</li>`).join('');
     return `<ul>${items}</ul>`;
   });
 
-  // Paragraphs
   return text
     .split(/\n{2,}/)
     .map(block => {
@@ -1147,7 +1171,7 @@ function switchView(viewName) {
 }
 
 /* =========================================================
-   3. SETTINGS (localStorage ONLY)
+3. SETTINGS (localStorage ONLY)
    ========================================================= */
 function loadSettingsUI() {
   const gasUrl = localStorage.getItem(LS_KEYS.GAS_URL) || '';
@@ -1188,13 +1212,29 @@ function adjustFontSize(delta) {
 
 async function testGasConnection() {
   const url = document.getElementById('settingGasUrl').value.trim();
-  if (!url) return showToast('กรุณากรอก Google Apps Script API URL ก่อน');
+  const resBox = document.getElementById('gasTestResult');
+  if (!url) {
+    resBox.innerHTML = `<div class="status-alert warn">กรุณากรอก Google Apps Script API URL (ลงท้ายด้วย /exec) ก่อนครับ</div>`;
+    return showToast('กรุณากรอก Google Apps Script API URL ก่อน');
+  }
   saveSettings();
-  await fetchDriveList(true);
+  resBox.innerHTML = `<div class="status-alert warn">⏳ กำลังทดสอบเชื่อมต่อกับ Google Drive API...</div>`;
+  const ok = await fetchDriveList(true);
+  if (ok) {
+    const bookCount = new Set(state.driveFiles.map(f => f.bookName || 'เอกสารทั่วไป')).size;
+    resBox.innerHTML = `
+      <div class="status-alert ok">
+        ✅ <strong>เชื่อมต่อสำเร็จ!</strong> พบ <strong>${bookCount} หมวด/โฟลเดอร์</strong> รวมทั้งหมด <strong>${state.driveFiles.length} ไฟล์</strong>
+        <div style="margin-top:8px;">
+          <button class="btn btn-sm btn-primary" onclick="switchView('reader')">📖 ไปหน้าอ่านหนังสือทันที</button>
+        </div>
+      </div>
+    `;
+  }
 }
 
 /* =========================================================
-   4. GOOGLE DRIVE API + INDEXEDDB SYNC & READER
+4. GOOGLE DRIVE API + INDEXEDDB SYNC & READER
    ========================================================= */
 async function hydrateFromIDB() {
   const [files, chapters, summaries, metas, quizData, fcData, checkData, dateData] = await Promise.all([
@@ -1208,7 +1248,21 @@ async function hydrateFromIDB() {
     idbGet('appData', 'examDate')
   ]);
 
-  state.driveFiles = files.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'th'));
+  // ซ่อมแคชเก่าที่เคยเก็บ [PDF_EMBED]: เป็นข้อความธรรมดา
+  for (const ch of chapters) {
+    if (typeof ch.content === 'string' && ch.content.trim().startsWith('[PDF_EMBED]:')) {
+      ch.pdfPreviewUrl = ch.content.trim().slice('[PDF_EMBED]:'.length).trim();
+      ch.isPdf = true;
+      ch.content = '';
+      await idbPut('chapters', ch);
+    }
+  }
+
+  state.driveFiles = files.sort((a, b) => {
+    const cmpBook = (a.bookName || '').localeCompare(b.bookName || '', 'th');
+    if (cmpBook !== 0) return cmpBook;
+    return (a.name || '').localeCompare(b.name || '', 'th', { numeric: true });
+  });
   state.cachedMap = Object.fromEntries(chapters.map(c => [c.fileId, c]));
   state.summaryMap = Object.fromEntries(summaries.map(s => [s.fileId, s]));
   state.metaMap = Object.fromEntries(metas.map(m => [m.fileId, m]));
@@ -1226,39 +1280,111 @@ async function hydrateFromIDB() {
 }
 
 async function fetchDriveList(showMsg = false) {
-  const gasUrl = localStorage.getItem(LS_KEYS.GAS_URL);
+  const gasUrl = (localStorage.getItem(LS_KEYS.GAS_URL) || '').trim();
+  const tocErr = document.getElementById('tocErrorBox');
+  const testBox = document.getElementById('gasTestResult');
+
   if (!gasUrl) {
-    if (showMsg) showToast('กรุณาตั้งค่า Google Apps Script API URL ในหน้าตั้งค่าก่อน');
-    return;
+    const msg = 'ยังไม่ได้ตั้งค่า Google Apps Script API URL (ลงท้ายด้วย /exec)';
+    tocErr.innerHTML = `
+      <div class="status-alert warn">
+        ⚠️ ${msg}
+        <div style="margin-top:6px;"><button class="btn btn-sm btn-primary" onclick="switchView('settings')">⚙️ ไปหน้าตั้งค่า</button></div>
+      </div>
+    `;
+    if (showMsg) showToast(msg);
+    return false;
   }
+
+  if (gasUrl.endsWith('/dev')) {
+    const msg = 'ลิงก์นี้ลงท้ายด้วย /dev ซึ่งใช้ภายนอกไม่ได้ กรุณาใช้ลิงก์เว็บแอปที่ลงท้ายด้วย /exec จากหน้า Deploy';
+    tocErr.innerHTML = `<div class="status-alert err">❌ ${msg}</div>`;
+    if (testBox) testBox.innerHTML = `<div class="status-alert err">❌ ${msg}</div>`;
+    if (showMsg) showToast(msg);
+    return false;
+  }
+
+  tocErr.innerHTML = '';
   const btn = document.getElementById('btnRefreshDrive');
   btn.disabled = true;
   btn.textContent = '⏳ กำลังโหลด...';
+
   try {
     const sep = gasUrl.includes('?') ? '&' : '?';
-    const res = await fetch(`${gasUrl}${sep}action=list`);
+    const res = await fetch(`${gasUrl}${sep}action=list`, { redirect: 'follow' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const json = await res.json();
-    const rawList = Array.isArray(json?.books)
-      ? json.books.flatMap(b => (b.files || []).map(f => ({ ...f, bookName: b.bookName || 'หนังสือทั่วไป' })))
-      : (Array.isArray(json) ? json : (json.files || json.data || json.items || []));
-    const normalized = rawList.map(f => ({
-      id: f.id || f.fileId,
-      name: f.name || f.title || 'ไม่มีชื่อไฟล์',
-      mimeType: f.mimeType || f.type || '',
-      modifiedTime: f.updated || f.modifiedTime || f.updatedAt || '',
-      bookName: f.bookName || 'เอกสารทั่วไป'
-    })).filter(f => f.id);
+
+    const rawBody = await res.text();
+    let json;
+    try {
+      json = JSON.parse(rawBody);
+    } catch {
+      throw new Error('API ไม่ได้ส่งข้อมูล JSON กลับมา (มักเกิดจากตั้งสิทธิ์ Deploy ยังไม่ใช่ "ทุกคน/Anyone" หรือวางลิงก์ผิด)');
+    }
+
+    if (json && json.status === 'error') {
+      throw new Error(json.message || 'Google Apps Script แจ้งข้อผิดพลาด');
+    }
+
+    let normalized = [];
+    if (Array.isArray(json?.books)) {
+      for (const book of json.books) {
+        const bId = book.bookId || '';
+        const bName = book.bookName || 'หนังสือทั่วไป';
+        const filesInBook = Array.isArray(book.files) ? book.files : [];
+        for (const f of filesInBook) {
+          if (!f?.id && !f?.fileId) continue;
+          normalized.push({
+            id: f.id || f.fileId,
+            name: f.name || f.title || 'ไม่มีชื่อไฟล์',
+            mimeType: f.mimeType || f.type || '',
+            modifiedTime: f.updated || f.modifiedTime || f.updatedAt || '',
+            bookId: bId,
+            bookName: bName
+          });
+        }
+      }
+    } else {
+      const rawList = Array.isArray(json) ? json : (json.files || json.data || json.items || []);
+      normalized = rawList.map(f => ({
+        id: f.id || f.fileId,
+        name: f.name || f.title || 'ไม่มีชื่อไฟล์',
+        mimeType: f.mimeType || f.type || '',
+        modifiedTime: f.updated || f.modifiedTime || f.updatedAt || '',
+        bookId: 'root',
+        bookName: 'เอกสารทั่วไป'
+      })).filter(f => f.id);
+    }
+
+    normalized.sort((a, b) => {
+      const cmpBook = (a.bookName || '').localeCompare(b.bookName || '', 'th');
+      if (cmpBook !== 0) return cmpBook;
+      return (a.name || '').localeCompare(b.name || '', 'th', { numeric: true });
+    });
 
     await idbClear('driveIndex');
     for (const item of normalized) await idbPut('driveIndex', item);
-    state.driveFiles = normalized.sort((a, b) => a.name.localeCompare(b.name, 'th'));
+    state.driveFiles = normalized;
     renderToc();
     updateDashboard();
-    if (showMsg) showToast(`โหลดรายการหนังสือสำเร็จ ${normalized.length} ไฟล์`);
+
+    if (normalized.length === 0) {
+      const emptyMsg = 'เชื่อมต่อ API ได้ แต่ไม่พบไฟล์ในโฟลเดอร์ (ตรวจสอบ Folder ID ใน Apps Script)';
+      tocErr.innerHTML = `<div class="status-alert warn">⚠️ ${emptyMsg}</div>`;
+      if (testBox) testBox.innerHTML = `<div class="status-alert warn">⚠️ ${emptyMsg}</div>`;
+    }
+    if (showMsg) {
+      const bookCount = new Set(normalized.map(f => f.bookName)).size;
+      showToast(`โหลดสำเร็จ ${normalized.length} ไฟล์ (${bookCount} หมวด)`);
+    }
+    return true;
   } catch (err) {
     console.error(err);
-    showToast('เชื่อมต่อ Google Drive ไม่สำเร็จ: ' + err.message);
+    const errHtml = `<div class="status-alert err">❌ เชื่อมต่อ Google Drive ไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
+    tocErr.innerHTML = errHtml;
+    if (testBox) testBox.innerHTML = errHtml;
+    showToast('เชื่อมต่อไม่สำเร็จ: ' + err.message);
+    return false;
   } finally {
     btn.disabled = false;
     btn.textContent = '🔄 รีเฟรชรายการไฟล์';
@@ -1273,7 +1399,10 @@ function renderToc() {
   const listEl = document.getElementById('tocList');
   const filter = document.getElementById('tocFilterStatus').value;
   if (!state.driveFiles.length) {
-    listEl.innerHTML = `<div style="color:var(--text-muted); font-size:13.5px; text-align:center; padding:18px 8px;">ยังไม่มีรายการไฟล์ กดปุ่ม "รีเฟรชรายการไฟล์" ด้านบน</div>`;
+    const hasUrl = !!(localStorage.getItem(LS_KEYS.GAS_URL) || '').trim();
+    listEl.innerHTML = hasUrl
+      ? `<div style="color:var(--text-muted); font-size:13.5px; text-align:center; padding:18px 8px;">ยังไม่มีรายการไฟล์ กดปุ่ม <strong>"🔄 รีเฟรชรายการไฟล์"</strong> ด้านบน</div>`
+      : `<div style="color:var(--text-muted); font-size:13.5px; text-align:center; padding:18px 8px;">ยังไม่ได้กรอกลิงก์ Google Apps Script URL<br><button class="btn btn-sm btn-primary" style="margin-top:8px;" onclick="switchView('settings')">⚙️ ไปกรอกในหน้าตั้งค่า</button></div>`;
     return;
   }
 
@@ -1287,34 +1416,48 @@ function renderToc() {
     return;
   }
 
+  const groups = new Map();
+  for (const f of filtered) {
+    const key = f.bookName || 'เอกสารทั่วไป';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(f);
+  }
+
   const statusLabels = { unread: ['ยังไม่อ่าน', 'badge-unread'], reading: ['กำลังอ่าน', 'badge-reading'], read: ['อ่านแล้ว', 'badge-read'] };
- const groups = {};
-  filtered.forEach(f => {
-    const k = f.bookName || 'เอกสารทั่วไป';
-    (groups[k] = groups[k] || []).push(f);
-  });
-  listEl.innerHTML = Object.keys(groups).sort((a, b) => a.localeCompare(b, 'th')).map(bookName => {
-    const items = groups[bookName].sort((a, b) => a.name.localeCompare(b.name, 'th', { numeric: true }));
-    const header = `<div class="toc-group-header"><span>📁 ${escapeHtml(bookName)}</span><span>${items.length} ไฟล์</span></div>`;
-    const cards = items.map(f => {
+  const htmlParts = [];
+
+  for (const [bookName, items] of groups.entries()) {
+    const readInGroup = items.filter(f => getMeta(f.id).status === 'read').length;
+    htmlParts.push(`
+      <div class="toc-group-header">
+        <span>📁 ${escapeHtml(bookName)}</span>
+        <span style="font-size:11.5px; font-weight:500;">${readInGroup}/${items.length}</span>
+      </div>
+    `);
+
+    for (const f of items) {
       const meta = getMeta(f.id);
       const [stText, stClass] = statusLabels[meta.status] || statusLabels.unread;
       const isCached = !!state.cachedMap[f.id];
       const hasSum = !!state.summaryMap[f.id];
       const activeClass = state.currentFileId === f.id ? 'active' : '';
-      return `
-        <div class="toc-item ${activeClass}" onclick="openChapter('${f.id}')">
+      const safeId = escapeHtml(f.id).replace(/'/g, '&#39;');
+      const isPdfFile = (f.mimeType || '').includes('pdf') || /\.pdf$/i.test(f.name);
+      htmlParts.push(`
+        <div class="toc-item ${activeClass}" onclick="openChapter('${safeId}')">
           <div class="toc-title">${escapeHtml(f.name)}</div>
           <div class="toc-meta">
             <span class="badge ${stClass}">${stText}</span>
-            ${isCached ? '<span class="badge badge-offline">ออฟไลน์</span>' : ''}
+            ${isPdfFile ? '<span class="badge badge-unread">PDF</span>' : ''}
+            ${isCached ? '<span class="badge badge-offline">แคชแล้ว</span>' : ''}
             ${hasSum ? '<span class="badge badge-read">✨ มีสรุป</span>' : ''}
           </div>
         </div>
-      `;
-    }).join('');
-    return header + cards;
-  }).join('');
+      `);
+    }
+  }
+
+  listEl.innerHTML = htmlParts.join('');
 }
 
 async function openChapter(fileId, forceReload = false) {
@@ -1326,7 +1469,6 @@ async function openChapter(fileId, forceReload = false) {
   document.getElementById('readerActiveArea').style.display = 'block';
   document.getElementById('currentChapterTitle').textContent = fileInfo.name;
 
-  // Update lastOpenedAt and auto-set status unread -> reading
   const meta = getMeta(fileId);
   meta.lastOpenedAt = Date.now();
   if (meta.status === 'unread') meta.status = 'reading';
@@ -1342,22 +1484,28 @@ async function openChapter(fileId, forceReload = false) {
   let cached = state.cachedMap[fileId];
   if (!cached || forceReload) {
     document.getElementById('paneOriginal').innerHTML = `<div style="text-align:center; padding:40px; color:var(--text-muted);">⏳ กำลังดึงเนื้อหาจาก Google Drive...</div>`;
-    const gasUrl = localStorage.getItem(LS_KEYS.GAS_URL);
+    const gasUrl = (localStorage.getItem(LS_KEYS.GAS_URL) || '').trim();
     if (!gasUrl) {
-      document.getElementById('paneOriginal').innerHTML = `<div style="color:var(--danger);">ยังไม่ได้ตั้งค่า Google Apps Script API URL</div>`;
+      document.getElementById('paneOriginal').innerHTML = `<div class="status-alert err">ยังไม่ได้ตั้งค่า Google Apps Script API URL</div>`;
       return;
     }
     try {
       const sep = gasUrl.includes('?') ? '&' : '?';
-      const res = await fetch(`${gasUrl}${sep}action=read&fileId=${encodeURIComponent(fileId)}`);
+      const res = await fetch(`${gasUrl}${sep}action=read&fileId=${encodeURIComponent(fileId)}`, { redirect: 'follow' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const rawText = await res.text();
       let parsed = null;
       try { parsed = JSON.parse(rawText); } catch { parsed = { content: rawText }; }
 
+      if (parsed && parsed.status === 'error') {
+        throw new Error(parsed.message || 'API อ่านไฟล์ไม่สำเร็จ');
+      }
+
       const isPdf = (fileInfo.mimeType || '').includes('pdf') || /\.pdf$/i.test(fileInfo.name);
       let fullText = '';
       let pages = null;
+      let pdfPreviewUrl = `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview`;
+      let isPdfEmbed = false;
 
       if (Array.isArray(parsed.pages)) {
         pages = parsed.pages.map((p, idx) => ({
@@ -1375,28 +1523,34 @@ async function openChapter(fileId, forceReload = false) {
         fullText = JSON.stringify(parsed, null, 2);
       }
 
-      if (fullText.trim().startsWith('[PDF_EMBED]:')) fullText = '';
+      if (fullText.trim().startsWith('[PDF_EMBED]:')) {
+        pdfPreviewUrl = fullText.trim().slice('[PDF_EMBED]:'.length).trim();
+        fullText = '';
+        isPdfEmbed = true;
+      }
+
       cached = {
         fileId,
         name: fileInfo.name,
         mimeType: fileInfo.mimeType,
-        isPdf: isPdf && !fullText.trim(),
+        isPdf: isPdfEmbed || (isPdf && !fullText.trim()),
         content: fullText,
         pages,
-        pdfPreviewUrl: `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview`,
+        pdfPreviewUrl,
         cachedAt: Date.now()
       };
       await idbPut('chapters', cached);
       state.cachedMap[fileId] = cached;
-      showToast('โหลดและแคชเนื้อหาลง IndexedDB เรียบร้อย');
+      showToast('โหลดเนื้อหาเรียบร้อย');
     } catch (err) {
-      document.getElementById('paneOriginal').innerHTML = `<div style="color:var(--danger); padding:16px;">ไม่สามารถโหลดไฟล์ได้: ${escapeHtml(err.message)}</div>`;
+      document.getElementById('paneOriginal').innerHTML = `<div class="status-alert err">ไม่สามารถโหลดไฟล์ได้: ${escapeHtml(err.message)}</div>`;
       return;
     }
   }
 
-  document.getElementById('currentChapterMeta').textContent =
-    `แคชล่าสุด: ${new Date(cached.cachedAt).toLocaleString('th-TH')} • ความยาวประมาณ ${cached.content.length.toLocaleString()} ตัวอักษร`;
+  document.getElementById('currentChapterMeta').textContent = cached.isPdf
+    ? `${fileInfo.bookName ? '📁 ' + fileInfo.bookName + ' • ' : ''}ไฟล์ PDF (แสดงตัวอย่างจาก Google Drive)`
+    : `${fileInfo.bookName ? '📁 ' + fileInfo.bookName + ' • ' : ''}แคชล่าสุด: ${new Date(cached.cachedAt).toLocaleString('th-TH')} • ความยาวประมาณ ${cached.content.length.toLocaleString()} ตัวอักษร`;
 
   renderChapterOriginal(cached);
   renderChapterSummary(fileId);
@@ -1412,11 +1566,16 @@ function reloadCurrentChapter() {
 function renderChapterOriginal(cached) {
   const pane = document.getElementById('paneOriginal');
   if (cached.isPdf) {
+    const safePreviewUrl = /^https:\/\//i.test(cached.pdfPreviewUrl || '')
+      ? cached.pdfPreviewUrl
+      : `https://drive.google.com/file/d/${encodeURIComponent(cached.fileId)}/preview`;
+    const viewUrl = `https://drive.google.com/file/d/${encodeURIComponent(cached.fileId)}/view`;
     pane.innerHTML = `
-      <div style="margin-bottom:8px; font-size:13px; color:var(--text-muted);">
-        ไฟล์นี้เป็น PDF — แสดงตัวอย่างจาก Google Drive (หากต้องการใช้สรุปเชิงเหตุผล/ติวเตอร์ AI แนะนำแปลงเป็น Google Docs หรือ JSON ใน Drive)
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; font-size:13px; color:var(--text-muted);">
+        <span>ไฟล์นี้เป็น PDF — หากต้องการค้นหาข้อความ / สร้างสรุปเชิงเหตุผล / ถามติวเตอร์ AI ให้คลิกขวาเปิดไฟล์เป็น <strong>Google เอกสาร</strong> ใน Drive</span>
+        <a href="${viewUrl}" target="_blank" rel="noopener" class="btn btn-sm">↗ เปิด PDF ในแท็บใหม่</a>
       </div>
-      <iframe class="pdf-frame" src="${cached.pdfPreviewUrl}" allow="autoplay"></iframe>
+      <iframe class="pdf-frame" src="${safePreviewUrl}" allow="autoplay"></iframe>
     `;
     return;
   }
@@ -1429,7 +1588,6 @@ function renderChapterOriginal(cached) {
       </div>
     `).join('');
   } else {
-    // Format plain text with page markers if present e.g. [หน้า 12] or --- หน้า 12 ---
     const html = escapeHtml(cached.content || 'ไม่มีข้อความในไฟล์นี้')
       .replace(/\[หน้า\s*([^\]]+)\]/g, '<div class="page-anchor">หน้า $1</div>')
       .split(/\n{2,}/)
@@ -1508,7 +1666,7 @@ async function updateChapterStatus(status) {
 }
 
 /* =========================================================
-   5. THAI FULL-TEXT SEARCH (Intl.Segmenter('th'))
+5. THAI FULL-TEXT SEARCH (Intl.Segmenter('th'))
    ========================================================= */
 function segmentThaiWords(text) {
   const cleaned = text.trim().toLowerCase();
@@ -1575,7 +1733,7 @@ function runThaiFullTextSearch(query) {
   box.innerHTML = `
     <div style="font-size:11.5px; color:#92400e; margin-bottom:4px;">พบ ${matches.length} บท (คำตัดไทย: ${tokens.join(' | ')})</div>
     ${matches.slice(0, 12).map(m => `
-      <div class="search-result-item" onclick="openChapter('${m.fileId}')">
+      <div class="search-result-item" onclick="openChapter('${escapeHtml(m.fileId).replace(/'/g, '&#39;')}')">
         <div style="font-weight:600; color:var(--primary);">${escapeHtml(m.name)}</div>
         <div style="color:var(--text-muted); margin-top:2px;">${m.snippet || 'พบในชื่อบท'}</div>
       </div>
@@ -1584,7 +1742,7 @@ function runThaiFullTextSearch(query) {
 }
 
 /* =========================================================
-   6. GEMINI API: CAUSAL SUMMARY & AI TUTOR
+6. GEMINI API: CAUSAL SUMMARY & AI TUTOR
    ========================================================= */
 async function callGeminiAPI({ systemInstruction, contents, temperature = 0.35 }) {
   const apiKey = localStorage.getItem(LS_KEYS.GEMINI_KEY);
@@ -1614,7 +1772,7 @@ async function generateCausalSummary() {
   if (!state.currentFileId) return;
   const cached = state.cachedMap[state.currentFileId];
   if (!cached || !cached.content || !cached.content.trim()) {
-    return showToast('บทนี้ไม่มีข้อความต้นฉบับ (อาจเป็น PDF ที่ยังไม่แปลงข้อความ)');
+    return showToast('บทนี้เป็นไฟล์ PDF ยังไม่มีข้อความต้นฉบับ (คลิกขวาเปิดเป็น Google เอกสารใน Drive ก่อน)');
   }
 
   const btn = document.getElementById('btnGenSummary');
@@ -1667,7 +1825,7 @@ async function generateCausalSummary() {
     updateDashboard();
     showToast('สร้างและแคชสรุปเชิงเหตุผลเรียบร้อย');
   } catch (err) {
-    document.getElementById('paneSummary').innerHTML = `<div style="color:var(--danger); padding:16px;">สร้างสรุปไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
+    document.getElementById('paneSummary').innerHTML = `<div class="status-alert err">สร้างสรุปไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
   } finally {
     btn.disabled = false;
     btn.textContent = '✨ สร้างสรุปเชิงเหตุผล (AI)';
@@ -1704,13 +1862,12 @@ async function sendTutorMessage(e) {
 
   const cached = state.cachedMap[state.currentFileId];
   if (!cached || !cached.content || !cached.content.trim()) {
-    return showToast('บทนี้ไม่มีข้อความต้นฉบับให้ติวเตอร์อ้างอิง');
+    return showToast('บทนี้เป็น PDF ยังไม่มีข้อความต้นฉบับให้ติวเตอร์อ้างอิง (เปิดเป็น Google เอกสารใน Drive ก่อน)');
   }
 
   const meta = getMeta(state.currentFileId);
   meta.chatHistory = meta.chatHistory || [];
 
-  // Take last 8 messages BEFORE adding current prompt
   const recent8 = meta.chatHistory.slice(-8);
   meta.chatHistory.push({ role: 'user', text: q, ts: Date.now() });
   input.value = '';
@@ -1761,7 +1918,7 @@ async function clearChapterChat() {
 }
 
 /* =========================================================
-   7. HIGHLIGHTS & NOTES
+7. HIGHLIGHTS & NOTES
    ========================================================= */
 async function captureSelectionHighlight() {
   if (!state.currentFileId) return;
@@ -1814,7 +1971,7 @@ async function saveChapterNotes() {
 }
 
 /* =========================================================
-   8. QUIZ BANK (SOIL SCIENCE M.SC. & DOA)
+8. QUIZ BANK (SOIL SCIENCE M.SC. & DOA)
    ========================================================= */
 const QUIZ_BANK = [
   {
@@ -1921,7 +2078,7 @@ async function resetQuiz() {
 }
 
 /* =========================================================
-   9. FLASHCARDS
+9. FLASHCARDS
    ========================================================= */
 let FLASHCARDS = [
   { id: 'f1', cat: 'ฟิสิกส์ดิน', front: 'สูตรความพรุนรวม (% Porosity) จาก Db และ Dp', back: '%Porosity = (1 - Db / Dp) × 100\nโดยทั่วไป Dp ของดินแร่ = 2.65 g/cm³ หากดินอัดแน่น Db เพิ่มขึ้น ความพรุนจะลดลง' },
@@ -1963,7 +2120,7 @@ function shuffleFlashcards() {
 }
 
 /* =========================================================
-   10. SOIL CALCULATORS
+10. SOIL CALCULATORS
    ========================================================= */
 function calcBulkDensity() {
   const ms = parseFloat(document.getElementById('c1Ms').value);
@@ -1982,7 +2139,6 @@ function calcNutrientUnit() {
   const ppm = parseFloat(document.getElementById('c2Ppm').value);
   const depth = parseFloat(document.getElementById('c2Depth').value) || 15;
   const db = parseFloat(document.getElementById('c2Db').value) || 1.3;
-  // 1 rai = 1,600 m² = 16,000,000 cm². Volume = 16e6 * depth (cm³). Mass (kg) = Vol * db / 1000 = 16000 * depth * db
   const soilKgPerRai = 16000 * depth * db;
   const kgRai = (ppm * soilKgPerRai) / 1e6;
   document.getElementById('c2Result').innerHTML = `
@@ -2012,11 +2168,11 @@ function calcFertBlend() {
   const n = parseFloat(document.getElementById('c4N').value) || 0;
   const p = parseFloat(document.getElementById('c4P').value) || 0;
   const k = parseFloat(document.getElementById('c4K').value) || 0;
-  const dap = (p / 46) * 100; // 18-46-0
+  const dap = (p / 46) * 100;
   const nFromDap = dap * 0.18;
   const remN = Math.max(0, n - nFromDap);
-  const urea = (remN / 46) * 100; // 46-0-0
-  const mop = (k / 60) * 100; // 0-0-60
+  const urea = (remN / 46) * 100;
+  const mop = (k / 60) * 100;
   const total = dap + urea + mop;
   document.getElementById('c4Result').innerHTML = `
     <strong>18-46-0 (DAP):</strong> ${dap.toFixed(2)} kg (ได้ N แถม ${nFromDap.toFixed(2)} kg)<br>
@@ -2027,7 +2183,7 @@ function calcFertBlend() {
 }
 
 /* =========================================================
-   11. CHECKLIST & SCHEDULE
+11. CHECKLIST & SCHEDULE
    ========================================================= */
 const DEFAULT_CHECKLIST = [
   { id: 'ck1', text: 'บัตรประจำตัวประชาชนตัวจริง (ไม่หมดอายุ)', done: false },
@@ -2083,7 +2239,7 @@ async function saveExamDate(val) {
 }
 
 /* =========================================================
-   12. DASHBOARD & CONTINUE READING
+12. DASHBOARD & CONTINUE READING
    ========================================================= */
 function updateDashboard() {
   const totalFiles = state.driveFiles.length;
@@ -2097,7 +2253,6 @@ function updateDashboard() {
   const sumCount = Object.keys(state.summaryMap).length;
   document.getElementById('dashCachedCount').textContent = `${cachedCount} / ${sumCount}`;
 
-  // Quiz score
   const ansKeys = Object.keys(state.quizAnswers);
   if (ansKeys.length) {
     const correct = ansKeys.filter(id => {
@@ -2111,7 +2266,6 @@ function updateDashboard() {
     document.getElementById('dashQuizSub').textContent = 'ยังไม่ได้ทำข้อสอบ';
   }
 
-  // Checklist & countdown
   const ckTotal = state.checklist.length;
   const ckDone = state.checklist.filter(c => c.done).length;
   document.getElementById('dashCheckProgress').textContent = ckTotal ? `${Math.round((ckDone / ckTotal) * 100)}%` : '0%';
@@ -2120,7 +2274,6 @@ function updateDashboard() {
     document.getElementById('dashCountdown').textContent = diff >= 0 ? `เหลือเวลาอีก ${diff} วัน` : `ผ่านวันสอบมาแล้ว ${Math.abs(diff)} วัน`;
   }
 
-  // Last opened chapter
   const lastMeta = Object.values(state.metaMap)
     .filter(m => m.lastOpenedAt > 0)
     .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)[0];
@@ -2149,7 +2302,7 @@ function continueLastChapter() {
 }
 
 /* =========================================================
-   13. EXPORT / IMPORT BACKUP (STRICTLY EXCLUDES API KEYS)
+13. EXPORT / IMPORT BACKUP (STRICTLY EXCLUDES API KEYS)
    ========================================================= */
 async function exportBackup() {
   const includeCache = document.getElementById('exportIncludeCache').checked;
@@ -2157,7 +2310,6 @@ async function exportBackup() {
     app: 'AgriExam Hub',
     version: 2,
     exportedAt: new Date().toISOString(),
-    // NOTE: localStorage (GAS URL & Gemini API Key) is intentionally EXCLUDED
     summaries: await idbGetAll('summaries'),
     userMeta: await idbGetAll('userMeta'),
     appData: await idbGetAll('appData'),
@@ -2214,12 +2366,15 @@ async function clearChapterCache() {
 }
 
 /* =========================================================
-   14. INIT
+14. INIT
    ========================================================= */
 (async function init() {
   await openDB();
   loadSettingsUI();
   await hydrateFromIDB();
+  if (!state.driveFiles.length && (localStorage.getItem(LS_KEYS.GAS_URL) || '').trim()) {
+    fetchDriveList(true);
+  }
   calcBulkDensity();
   calcNutrientUnit();
   calcSodic();
