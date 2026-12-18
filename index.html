@@ -980,9 +980,8 @@
             <div style="margin-bottom:14px;">
               <label class="field-label">โมเดล Gemini</label>
               <select id="settingGeminiModel" class="input">
-                <option value="gemini-2.5-flash">gemini-2.5-flash (แนะนำ — เร็วและแม่นยำ)</option>
-                <option value="gemini-2.5-pro">gemini-2.5-pro (วิเคราะห์ลึก)</option>
-                <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+                <option value="gemini-3.8-flash">gemini-3.8-flash (แนะนำ — เร็วและแม่นยำ)</option>
+                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (ประหยัดโควตา/เร็วมาก)</option>
               </select>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -1176,7 +1175,12 @@ function switchView(viewName) {
 function loadSettingsUI() {
   const gasUrl = localStorage.getItem(LS_KEYS.GAS_URL) || '';
   const gemKey = localStorage.getItem(LS_KEYS.GEMINI_KEY) || '';
-  const model = localStorage.getItem(LS_KEYS.GEMINI_MODEL) || 'gemini-2.5-flash';
+  const retired = ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'];
+  let model = localStorage.getItem(LS_KEYS.GEMINI_MODEL) || 'gemini-3.8-flash';
+  if (retired.includes(model)) {
+    model = 'gemini-3.8-flash';
+    localStorage.setItem(LS_KEYS.GEMINI_MODEL, model);
+  }
   const fs = parseInt(localStorage.getItem(LS_KEYS.FONT_SIZE) || '17', 10);
 
   document.getElementById('settingGasUrl').value = gasUrl;
@@ -1746,7 +1750,9 @@ function runThaiFullTextSearch(query) {
    ========================================================= */
 async function callGeminiAPI({ systemInstruction, contents, temperature = 0.35 }) {
   const apiKey = localStorage.getItem(LS_KEYS.GEMINI_KEY);
-  const model = localStorage.getItem(LS_KEYS.GEMINI_MODEL) || 'gemini-2.5-flash';
+  const retired = ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'];
+  let model = localStorage.getItem(LS_KEYS.GEMINI_MODEL) || 'gemini-3.8-flash';
+  if (retired.includes(model)) model = 'gemini-3.8-flash';
   if (!apiKey) throw new Error('กรุณากรอก Gemini API Key ในหน้าตั้งค่าก่อน');
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
